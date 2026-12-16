@@ -9,7 +9,7 @@ def _ids(s):
 BOT_TOKEN   = os.getenv("BOT_TOKEN", "")
 API_ID      = int(os.getenv("API_ID", "0") or 0)
 API_HASH    = os.getenv("API_HASH", "")
-SESSION     = os.getenv("SESSION_STRING", "")
+SESSION     = os.getenv("SESSION_STRING", "")   # optional: user session if present
 MONGO_URI   = os.getenv("MONGO_URI", "")
 DB_NAME     = os.getenv("DB_NAME", "coach2tg")
 
