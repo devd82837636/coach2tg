@@ -1,9 +1,11 @@
 import asyncio, os, sys, time
 import aiohttp
+from pyrogram.errors import FloodWait
 import config
 from utils import human, safe_name, cleanup
 
 CHUNK = 1 << 16
+MAX_TRIES = 3
 
 
 async def _download(item, dest, quality, status_cb=None):
@@ -44,6 +46,27 @@ async def _download(item, dest, quality, status_cb=None):
     return dest
 
 
+async def _send(pyro, item, tmp, chat_id, caption, thumb, up_cb, status):
+    kw = dict(chat_id=chat_id, caption=caption, progress=up_cb)
+    if thumb and os.path.exists(thumb):
+        kw["thumb"] = thumb
+
+    for attempt in range(1, MAX_TRIES + 1):
+        try:
+            if item.kind == "pdf":
+                return await pyro.send_document(
+                    document=tmp, file_name=safe_name(item.title) + ".pdf", **kw)
+            return await pyro.send_video(
+                video=tmp, supports_streaming=True,
+                file_name=safe_name(item.title) + ".mp4", **kw)
+        except FloodWait as e:
+            if attempt == MAX_TRIES:
+                raise
+            wait = e.value + 3
+            await status(f"flood wait, retry {attempt}/{MAX_TRIES - 1} in {wait}s")
+            await asyncio.sleep(wait)
+
+
 async def upload_job(pyro, chat_id, items, batch_name, quality, thumb, progress):
     sent = failed = skipped = 0
     total = len(items)
@@ -52,6 +75,10 @@ async def upload_job(pyro, chat_id, items, batch_name, quality, thumb, progress)
     for i, item in enumerate(items, 1):
         ext = ".pdf" if item.kind == "pdf" else ".mp4"
         tmp = os.path.join(config.WORKDIR, f"{int(time.time()*1000)}{ext}")
+
+        async def status(text, _i=i, _t=item.title):
+            await progress(_i, total, _t, text, 0, 0)
+
         try:
             await progress(i, total, item.title, "downloading", 0, 0)
 
@@ -76,20 +103,12 @@ async def upload_job(pyro, chat_id, items, batch_name, quality, thumb, progress)
             async def up_cb(cur, tot):
                 await progress(i, total, item.title, "uploading", cur, tot)
 
-            kw = dict(chat_id=chat_id, caption=caption, progress=up_cb)
-            if thumb and os.path.exists(thumb):
-                kw["thumb"] = thumb
-
-            if item.kind == "pdf":
-                await pyro.send_document(document=tmp, file_name=safe_name(item.title) + ".pdf", **kw)
-            else:
-                await pyro.send_video(video=tmp, supports_streaming=True,
-                                      file_name=safe_name(item.title) + ".mp4", **kw)
+            await _send(pyro, item, tmp, chat_id, caption, thumb, up_cb, status)
             sent += 1
         except Exception as e:
             failed += 1
             try:
-                await progress(i, total, item.title, f"failed: {str(e)[:120]}", 0, 0)
+                await status(f"failed: {str(e)[:120]}")
             except Exception:
                 pass
         finally:
