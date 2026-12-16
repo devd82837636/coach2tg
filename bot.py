@@ -2,6 +2,7 @@ import asyncio, functools, logging, os, traceback
 from aiohttp import web
 from bson import ObjectId
 from pyrogram import Client as Pyro
+from pyrogram.errors import FloodWait
 from telegram import (Update, InlineKeyboardButton, InlineKeyboardMarkup, InputFile)
 from telegram.constants import ChatAction
 from telegram.ext import (ApplicationBuilder, CommandHandler, MessageHandler,
@@ -544,8 +545,15 @@ async def main():
     await db.init()
     await start_health()
 
-    pyro = Pyro(":memory:", api_id=config.API_ID, api_hash=config.API_HASH,
-                session_string=config.SESSION or None, in_memory=not config.SESSION)
+    pyro = Pyro(
+        name="coach2tg",
+        api_id=config.API_ID,
+        api_hash=config.API_HASH,
+        session_string=config.SESSION or None,
+        bot_token=None if config.SESSION else config.BOT_TOKEN,
+        in_memory=True,
+        no_updates=True,
+    )
     await pyro.start()
 
     app = ApplicationBuilder().token(config.BOT_TOKEN).concurrent_updates(True).build()
