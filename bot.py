@@ -555,6 +555,7 @@ async def main():
         no_updates=True,
     )
     await pyro.start()
+    await pyro.get_me()          # <-- fails fast on bad credentials
 
     app = ApplicationBuilder().token(config.BOT_TOKEN).concurrent_updates(True).build()
     app.bot_data["pyro"] = pyro
